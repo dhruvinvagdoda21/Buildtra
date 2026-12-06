@@ -4,6 +4,7 @@ import React, { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Compass, ArrowRight, AlertCircle, Home, Briefcase } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 
 function SignupForm() {
   const router = useRouter();
@@ -40,9 +41,8 @@ function SignupForm() {
 
     setLoading(true);
     try {
-      const res = await fetch("/api/auth/signup", {
+      const res = await apiFetch("/api/auth/signup", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fullName,
           email,
