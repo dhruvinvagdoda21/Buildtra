@@ -41,8 +41,16 @@ async function getAuthUser(req: express.Request) {
   }
 }
 
+app.get("/", (_req, res) => {
+  res.status(200).json({
+    status: "ok",
+    service: "BUILDTRA Backend API",
+    health: "/api/health",
+  });
+});
+
 app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", service: "buildtra-backend" });
+  res.json({ status: "ok", timestamp: new Date().toISOString() });
 });
 
 app.post("/api/auth/signup", async (req, res) => {
