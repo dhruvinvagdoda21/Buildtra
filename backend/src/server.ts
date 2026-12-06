@@ -9,7 +9,14 @@ import { PrismaClient, Role, ProfessionalType, VerificationStatus } from "@prism
 const app = express();
 const prisma = new PrismaClient();
 const PORT = Number(process.env.PORT) || 4000;
-const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:3000";
+const FRONTEND_URL = process.env.CORS_ORIGIN || process.env.FRONTEND_URL || "http://localhost:3000";
+const isProd = process.env.NODE_ENV === "production";
+const cookieOpts = {
+  httpOnly: true,
+  sameSite: (isProd ? "none" : "lax") as "none" | "lax",
+  secure: isProd,
+  maxAge: 365 * 86400 * 1000,
+};
 const SECRET = new TextEncoder().encode(
   process.env.AUTH_SECRET || "buildtra-dev-secret-key-change-in-production-32chars"
 );
@@ -73,7 +80,7 @@ app.post("/api/auth/signup", async (req, res) => {
       .setExpirationTime("365d")
       .sign(SECRET);
 
-    res.cookie("buildtra_session", token, { httpOnly: true, sameSite: "lax", maxAge: 365 * 86400 * 1000 });
+    res.cookie("buildtra_session", token, cookieOpts);
     res.status(201).json({ user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role } });
   } catch (err) {
     console.error(err);
@@ -119,6 +126,6 @@ app.get("/api/professionals", async (req, res) => {
   res.json({ professionals });
 });
 
-app.listen(PORT, () => {
-  console.log(`BUILDTRA backend running on http://localhost:${PORT}`);
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`BUILDTRA backend running on http://0.0.0.0:${PORT}`);
 });
