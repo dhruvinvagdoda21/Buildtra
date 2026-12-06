@@ -1,0 +1,419 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  PROFESSIONAL
+  ADMIN
+}
+
+enum ProfessionalType {
+  ARCHITECT
+  INTERIOR_DESIGNER
+  BOTH
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum BookingStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+model User {
+  id                String    @id @default(cuid())
+  fullName          String
+  email             String    @unique
+  phone             String?
+  passwordHash      String
+  role              Role      @default(USER)
+  emailVerified     Boolean   @default(false)
+  verificationToken String?
+  resetToken        String?
+  resetTokenExpiry  DateTime?
+  city              String?
+  area              String?
+  pincode           String?
+  propertyType      String?
+  approximateBudget Float?
+  avatarUrl         String?
+  isDemo            Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  professional  Professional?
+  projects      Project[]
+  bookings      Booking[]      @relation("ClientBookings")
+  sentMessages  Message[]      @relation("SentMessages")
+  recvMessages  Message[]      @relation("ReceivedMessages")
+  reviews       Review[]       @relation("ClientReviews")
+  notifications Notification[]
+  reports       Report[]       @relation("ReporterReports")
+  auditLogs     AdminAuditLog[]
+
+  @@index([email])
+  @@index([role])
+  @@map("users")
+}
+
+model Professional {
+  id                 String             @id @default(cuid())
+  userId             String             @unique
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  professionalType   ProfessionalType
+  qualification      String
+  experienceYears    Int
+  specialization     String
+  bio                String?
+  pricingInfo        String?
+  availability       String             @default("Available")
+  licenseInfo        String?
+  portfolioUrls      String             @default("[]")
+  profilePhotoUrl    String?
+  verificationStatus VerificationStatus @default(PENDING)
+  verificationNotes  String?
+  verifiedAt         DateTime?
+  averageRating      Float              @default(0)
+  totalReviews       Int                @default(0)
+  isDemo             Boolean            @default(false)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  locations ProfessionalLocation[]
+  services  ProfessionalService[]
+  bookings  Booking[]              @relation("ProfessionalBookings")
+  reviews   Review[]               @relation("ProfessionalReviews")
+
+  @@index([verificationStatus])
+  @@index([professionalType])
+  @@map("professionals")
+}
+
+model ProfessionalLocation {
+  id             String       @id @default(cuid())
+  professionalId String
+  professional   Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  city           String
+  area           String
+  pincode        String?
+  serviceRadius  Int          @default(25) // km
+  approxLat      Float?
+  approxLng      Float?
+  createdAt      DateTime     @default(now())
+
+  @@index([city])
+  @@index([professionalId])
+  @@map("professionals_locations")
+}
+
+model ProfessionalService {
+  id             String       @id @default(cuid())
+  professionalId String
+  professional   Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  category       String       // Architecture | Interior
+  serviceName    String
+  basePrice      Float?
+  description    String?
+
+  @@index([professionalId])
+  @@map("professional_services")
+}
+
+model Project {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name              String
+  propertyType      String
+  plotAreaSqFt      Float
+  builtUpAreaSqFt   Float
+  floors            Int      @default(1)
+  bedrooms          Int      @default(2)
+  bathrooms         Int      @default(2)
+  city              String
+  area              String?
+  pincode           String?
+  budget            Float?
+  constructionStage String   @default("Planning")
+  preferredStyle    String   @default("Modern")
+  status            String   @default("Active")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  files             ProjectFile[]
+  buildingAnalyses  BuildingAnalysis[]
+  materialEstimates MaterialEstimate[]
+  designPreferences DesignPreference[]
+  designs           Design[]
+  recommendations   Recommendation[]
+  bookings          Booking[]
+  messages          Message[]
+
+  @@index([userId])
+  @@map("projects")
+}
+
+model ProjectFile {
+  id         String   @id @default(cuid())
+  projectId  String
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  fileName   String
+  fileType   String
+  mimeType   String
+  fileSize   Int
+  storageUrl String
+  uploadedAt DateTime @default(now())
+
+  @@index([projectId])
+  @@map("project_files")
+}
+
+model BuildingAnalysis {
+  id               String   @id @default(cuid())
+  projectId        String
+  project          Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  floorAreaSqFt    Float?
+  detectedRooms    Json?
+  doorsCount       Int?
+  windowsCount     Int?
+  floorsCount      Int?
+  confidence       Float?
+  manualOverride   Boolean  @default(false)
+  needsUserVerify  Boolean  @default(true)
+  assumptions      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([projectId])
+  @@map("building_analysis")
+}
+
+model Material {
+  id          String          @id @default(cuid())
+  name        String          @unique
+  category    String
+  unit        String
+  wastagePct  Float           @default(5)
+  description String?
+  prices      MaterialPrice[]
+
+  @@map("materials")
+}
+
+model MaterialPrice {
+  id         String   @id @default(cuid())
+  materialId String
+  material   Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  region     String   @default("Default")
+  unitPrice  Float
+  currency   String   @default("USD")
+  updatedAt  DateTime @updatedAt
+
+  @@index([materialId])
+  @@map("material_prices")
+}
+
+model MaterialEstimate {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  items       Json     // Array of { material, quantity, unit, unitPrice, estimatedCost, wastagePct }
+  totalCost   Float
+  assumptions String
+  notice      String   @default("AI-generated preliminary estimate — verify with a qualified architect/engineer before purchasing materials or beginning construction.")
+  createdAt   DateTime @default(now())
+
+  @@index([projectId])
+  @@map("material_estimates")
+}
+
+model DesignPreference {
+  id               String   @id @default(cuid())
+  projectId        String
+  project          Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  roomType         String
+  roomLengthFt     Float
+  roomWidthFt      Float
+  budget           Float
+  style            String
+  lighting         String
+  existingFurniture String?
+  preferredColours String?
+  createdAt        DateTime @default(now())
+
+  @@index([projectId])
+  @@map("design_preferences")
+}
+
+model Design {
+  id             String   @id @default(cuid())
+  projectId      String
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  roomType       String
+  style          String
+  concept        String
+  layoutNotes    String
+  colourPalette  Json
+  lightingNotes  String
+  materialsNotes String
+  estimatedBudget Float
+  imageUrl       String?
+  isSaved        Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  @@index([projectId])
+  @@map("designs")
+}
+
+model Furniture {
+  id           String   @id @default(cuid())
+  name         String
+  category     String   // Sofa, Bed, Dining table, Coffee table, TV unit, Wardrobe, Study table, Chairs, Storage
+  lengthFt     Float
+  widthFt      Float
+  heightFt     Float
+  style        String
+  colour       String
+  estimatedPrice Float
+  imageUrl     String?
+  description  String?
+  createdAt    DateTime @default(now())
+
+  @@index([category])
+  @@index([style])
+  @@map("furniture")
+}
+
+model Recommendation {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  type        String   // FURNITURE | INTERIOR_COLOUR | EXTERIOR_COLOUR
+  payload     Json
+  createdAt   DateTime @default(now())
+
+  @@index([projectId])
+  @@map("recommendations")
+}
+
+model Booking {
+  id             String        @id @default(cuid())
+  userId         String
+  user           User          @relation("ClientBookings", fields: [userId], references: [id], onDelete: Cascade)
+  professionalId String
+  professional   Professional  @relation("ProfessionalBookings", fields: [professionalId], references: [id], onDelete: Cascade)
+  projectId      String?
+  project        Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  service        String
+  description    String
+  preferredDate  DateTime
+  preferredTime  String
+  budget         Float?
+  status         BookingStatus @default(PENDING)
+  notes          String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([userId])
+  @@index([professionalId])
+  @@index([status])
+  @@map("bookings")
+}
+
+model Message {
+  id          String   @id @default(cuid())
+  senderId    String
+  sender      User     @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId  String
+  receiver    User     @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  projectId   String?
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  content     String
+  attachmentUrl String?
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([senderId, receiverId])
+  @@map("messages")
+}
+
+model Review {
+  id             String       @id @default(cuid())
+  userId         String
+  user           User         @relation("ClientReviews", fields: [userId], references: [id], onDelete: Cascade)
+  professionalId String
+  professional   Professional @relation("ProfessionalReviews", fields: [professionalId], references: [id], onDelete: Cascade)
+  rating         Int
+  comment        String
+  createdAt      DateTime     @default(now())
+
+  @@index([professionalId])
+  @@map("reviews")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String
+  isRead    Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("notifications")
+}
+
+model Report {
+  id         String       @id @default(cuid())
+  reporterId String
+  reporter   User         @relation("ReporterReports", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetType String       // PROFESSIONAL | USER | REVIEW | MESSAGE
+  targetId   String
+  reason     String
+  details    String?
+  status     ReportStatus @default(OPEN)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@map("reports")
+}
+
+model AdminAuditLog {
+  id        String   @id @default(cuid())
+  adminId   String
+  admin     User     @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  action    String
+  entity    String
+  entityId  String?
+  details   Json?
+  createdAt DateTime @default(now())
+
+  @@index([adminId])
+  @@map("admin_audit_logs")
+}
